@@ -11,23 +11,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Unpack zip contents to repo root
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eux
           unzip -q -o vigia-publicacion.zip
           shopt -s dotglob nullglob
           for p in vigia-publicacion/*; do
-            if [ "$p" = "vigia-publicacion/.github" ]; then
-              mkdir -p .github
-              for q in "$p"/*; do
-                if [ "$q" != "$p/workflows" ]; then cp -a "$q" .github/; fi
-              done
-            else
-              cp -a "$p" .
-            fi
+            case "$p" in
+              vigia-publicacion/.git) continue ;;
+              vigia-publicacion/.github)
+                mkdir -p .github
+                for q in "$p"/*; do
+                  if [ "$q" != "$p/workflows" ]; then cp -a "$q" .github/; fi
+                done
+                ;;
+              *) cp -a "$p" . ;;
+            esac
           done
           rm -rf vigia-publicacion vigia-publicacion.zip
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" || git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git add -A
           git commit -m "Publish vigia-agents contents from vigia-publicacion"
           git push origin HEAD:main

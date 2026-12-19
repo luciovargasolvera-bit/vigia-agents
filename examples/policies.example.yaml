@@ -1,0 +1,15 @@
+- name: presupuesto-agotado
+  when: {budget_pct_gte: 1.0}
+  do: [{action: notify, level: crit}, {action: abort, reason: budget}]
+- name: degradar-al-80
+  when: {budget_pct_gte: 0.8}
+  do: [{action: degrade_model}, {action: notify, level: warn}]
+- name: bucle
+  when: {loop_count_gte: 3}
+  do: [{action: abort, reason: loop}]
+- name: cambiar-modelo-tras-2-fallos
+  when: {consecutive_failures_gte: 2}
+  do: [{action: switch_model}]
+- name: terminal-requiere-aprobacion
+  when: {agent: "terminal*", action: "rm*"}
+  do: [{action: require_approval, timeout_s: 300, remember: mission}]

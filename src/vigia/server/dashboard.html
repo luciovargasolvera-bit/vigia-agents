@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>Vigía</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--card:#f5f5f4;--ok:#1a7f4b;--bad:#c0392b;--warn:#b7791f}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mut:#999;--card:#222}}
+body{font:14px system-ui;background:var(--bg);color:var(--fg);margin:0;padding:16px;max-width:1100px;margin:auto}
+h1{font-size:18px}h2{font-size:13px;color:var(--mut);text-transform:uppercase;margin:20px 0 6px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.k{background:var(--card);padding:10px;border-radius:8px}.k b{display:block;font-size:20px}
+table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;text-align:left;border-bottom:1px solid var(--card)}
+.ok{color:var(--ok)}.error{color:var(--bad)}#feed{max-height:260px;overflow:auto;font:12px ui-monospace,monospace}
+.wrap{overflow-x:auto}
+</style>
+<h1>Vigía · Control Plane</h1>
+<div class="kp" id="kp"></div>
+<h2>Gasto por namespace (24h)</h2><div class="wrap"><table id="ns"></table></div>
+<h2>Gasto por agente / modelo (24h)</h2><div class="wrap"><table id="ag"></table></div>
+<h2>Misiones recientes</h2><div class="wrap"><table id="tr"></table></div>
+<h2>Aprobaciones pendientes</h2><div class="wrap"><table id="ap"></table></div>
+<h2>Salud de agentes</h2><div class="wrap"><table id="hl"></table></div>
+<h2>Alertas recientes</h2><div class="wrap"><table id="al"></table></div>
+<h2>Evals (último run)</h2><div class="kp" id="ev"></div>
+<h2>En vivo</h2><div id="feed"></div>
+<script>
+const f=(n,d=4)=>(+n||0).toFixed(d), $=id=>document.getElementById(id);
+function tbl(el,rows,cols){el.innerHTML="<tr>"+cols.map(c=>"<th>"+c[0]+"</th>").join("")+"</tr>"+
+ rows.map(r=>"<tr>"+cols.map(c=>"<td>"+(c[1](r)??"")+"</td>").join("")+"</tr>").join("")}
+async function load(){
+ const [e,ns,ag,md,tr]=await Promise.all(["/economy","/costs?group=namespace","/costs?group=agent","/costs?group=model","/traces"].map(u=>fetch(u).then(r=>r.json())));
+ $("kp").innerHTML=[["USD total",f(e.usd_total)],["Tokens ahorrados (memoria)",e.tokens_saved_by_memory],
+  ["Cache hit",(e.cache_hit_ratio*100).toFixed(1)+"%"],["USD desperdiciado en fallos",f(e.usd_wasted_on_failures)],
+  ["USD / misión exitosa",e.usd_per_successful_mission==null?"–":f(e.usd_per_successful_mission)]]
+  .map(k=>`<div class=k>${k[0]}<b>${k[1]}</b></div>`).join("");
+ const cc=[["clave",r=>r.k||"–"],["spans",r=>r.spans],["tok in",r=>r.tin],["tok out",r=>r.tout],["ahorrados",r=>r.saved],["USD",r=>f(r.usd)],["ms prom",r=>r.avg_ms],["err",r=>r.errors]];
+ tbl($("ns"),ns,cc);tbl($("ag"),ag.concat(md),cc);
+ tbl($("tr"),tr,[["misión",r=>`<a href="/traces/${r.trace_id}">${r.name}</a>`],["ns",r=>r.namespace||""],
+  ["estado",r=>`<span class=${r.status}>${r.status}</span>`],["ms",r=>Math.round(r.duration_ms)],["tokens",r=>r.tokens],["USD",r=>f(r.usd)]]);
+}
+async function more(){
+ const al=await fetch("/alerts?limit=10").then(r=>r.json());
+ tbl($("al"),al,[["hora",r=>new Date(r.ts*1000).toLocaleTimeString()],["nivel",r=>r.level],["alcance",r=>r.scope],["mensaje",r=>r.message],["canal",r=>r.delivered]]);
+ const ap=await fetch("/approvals?status=pending").then(r=>r.json());
+ tbl($("ap"),ap,[["id",r=>r.id],["agente",r=>r.agent],["acción",r=>r.action],["misión",r=>r.mission_id],["regla",r=>r.rule],["expira",r=>new Date(r.expires_at*1000).toLocaleTimeString()]]);
+ const st=await fetch("/control/state").then(r=>r.json());
+ tbl($("hl"),Object.entries(st.agents).map(([k,v])=>({k,...v})),[["agente",r=>r.k],["estado",r=>`<span class=${r.status=="healthy"?"ok":"error"}>${r.status}</span>`],["motivo",r=>r.reason],["strikes",r=>r.strikes]]);
+ const rs=await fetch("/evals/runs?limit=1").then(r=>r.json());
+ if(rs.length){const d=await fetch("/evals/runs/"+encodeURIComponent(rs[0].run_id)).then(r=>r.json());const m=d.summary;
+  $("ev").innerHTML=[["run",rs[0].run_id],["aciertos",m.pass_rate==null?"–":(m.pass_rate*100).toFixed(0)+"%"],["USD/escenario",f(m.usd_per_scenario,5)],["p95 ms",m.p95_ms],["fallos",d.failed.length]].map(k=>`<div class=k>${k[0]}<b>${k[1]}</b></div>`).join("")}
+}
+more();setInterval(more,10000);
+load();setInterval(load,10000);
+const es=new EventSource("/live");es.onmessage=m=>{const s=JSON.parse(m.data);
+ const d=document.createElement("div");
+ d.textContent=`${new Date(s.start_ts*1000).toLocaleTimeString()} ${s.kind.padEnd(7)} ${s.agent||"-"} ${s.name} ${Math.round(s.duration_ms)}ms ${s.tokens_in+s.tokens_out}tok $${f(s.cost_usd,5)} ${s.status}`;
+ $("feed").prepend(d);while($("feed").children.length>200)$("feed").lastChild.remove()};
+</script>

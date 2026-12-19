@@ -1,0 +1,13 @@
+{
+  "_nota": "USD por 1M de tokens. Edita libremente. Modelos locales (ollama/*, local/*) = 0 salvo que pongas energia.",
+  "default": {"in": 1.0, "out": 3.0},
+  "models": {
+    "gpt-4o": {"in": 2.5, "out": 10.0},
+    "gpt-4o-mini": {"in": 0.15, "out": 0.6},
+    "claude-sonnet-5-5": {"in": 3.0, "out": 15.0},
+    "claude-haiku-5-5": {"in": 1.0, "out": 5.0},
+    "ollama/*": {"in": 0.0, "out": 0.0},
+    "local/*": {"in": 0.0, "out": 0.0}
+  },
+  "cache_read_discount": 0.9
+}

@@ -1,0 +1,33 @@
+name: unpack
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/unpack.yml']
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip contents to repo root
+        run: |
+          set -eux
+          unzip -q -o vigia-publicacion.zip
+          shopt -s dotglob nullglob
+          for p in vigia-publicacion/*; do
+            if [ "$p" = "vigia-publicacion/.github" ]; then
+              mkdir -p .github
+              for q in "$p"/*; do
+                if [ "$q" != "$p/workflows" ]; then cp -a "$q" .github/; fi
+              done
+            else
+              cp -a "$p" .
+            fi
+          done
+          rm -rf vigia-publicacion vigia-publicacion.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish vigia-agents contents from vigia-publicacion"
+          git push
